@@ -1,0 +1,152 @@
+# FireControl Part C local implementation
+
+```mermaid
+classDiagram
+    class OperatorConsole {
+      <<view>>
+      React
+    }
+    class OperatorServer {
+      <<HTTP adapter>>
+      createOperatorServer()
+      operations
+    }
+    class FireControl {
+      <<application service>>
+      save()
+      validate()
+      approve()
+      start()
+      tick()
+    }
+    class SituationEvaluator {
+      <<domain rules>>
+      commandIssue()
+      evaluateSituation()
+    }
+    class DemoFireWatch {
+      <<adapter>>
+      nextSnapshot()
+    }
+    class DemoFireSim {
+      <<adapter>>
+      submitCommand()
+      poll()
+    }
+    class Checkpoint {
+      <<persistence adapter>>
+      read()
+      write()
+    }
+    OperatorConsole --> OperatorServer : JSON
+    OperatorServer --> FireControl : workflows
+    FireControl --> SituationEvaluator : evaluates
+    FireControl --> DemoFireWatch : reads snapshots
+    FireControl --> DemoFireSim : dispatches and reconciles
+    FireControl --> Checkpoint : plan and submission intent
+    DemoFireSim --> Checkpoint : mock status ledger
+```
+
+*Figure 1. Implemented console, application service, evaluation rules, and mock adapter dependencies. SituationEvaluator represents the rule functions in situation.mjs.*
+
+FireControl owns a single incident and response plan per local process. Each save creates
+a numbered revision. Validation checks resource availability, zone membership, and survey
+capability. Approval records the operator name and revision. Starting requires that
+revision to be approved and still valid against current conditions.
+
+FireControl polls FireWatch every second, with a separate gate for FireSim operations.
+Each snapshot is evaluated even while a submission or lookup awaits its response. A
+change in incident severity, loss of an assigned resource, removal of a zone referenced
+by an active or queued command, or a feed failure can interrupt execution. Interruption
+holds queued work and keeps checking in-flight work. Completed work stays in history
+and is excluded from the initial replan draft. The new revision requires its own approval.
+
+FireControl writes the request ID and immutable command payload to its checkpoint
+before calling FireSim. The mock FireSim stores its own status ledger. An unanswered
+submission reaches the acknowledgment deadline and pauses dispatch in Reconciling.
+Reconciliation polls by request ID. A confirmed outcome resumes the current approved
+revision when FireWatch still supports its pending commands. After three unsuccessful
+status checks, FireControl escalates to the operator, changes the plan to Interrupted,
+and holds queued work. A late result still updates the command record. Replanning
+stays blocked while a command is unresolved. When the server restarts, the active
+revision is interrupted, queued work
+is held, and any in-flight request is checked using its saved ID. Checkpoint write
+failure pauses dispatch and surfaces a storage error in the console.
+
+### Timing and recovery targets
+
+| Target for the local mock | Evidence |
+| --- | --- |
+| A new FireWatch check starts on each one-second polling interval when the previous intake has finished. An unsafe snapshot holds queued commands in the same intake cycle. | The delayed-ack test injects drone loss and asserts that the queued survey is held while the acknowledgment is still unresolved. |
+| An unresponsive FireWatch, FireSim submission, or FireSim status call reaches its deadline after 750 ms, 2 s, or 1.5 s respectively under normal event-loop scheduling. | Tests use shorter configured deadlines with deliberately unanswered calls and assert feed failure, acknowledgment uncertainty, or status uncertainty. |
+| A process restart preserves the approval, audit, and request ID before any further reconciliation. Dispatch remains paused until the operator approves a new revision. | Restart tests reopen the on-disk checkpoints at the submission and uncertainty stages and assert one submit for the recovered ID. |
+
+## Verification
+
+Node's built-in test runner and strict assertions exercise the contracts, adapters and workflow.
+The Part C tests drive the coordinator with a deterministic mock clock and test the HTTP router
+with request and response streams. The browser demo separately exercises the real loopback HTTP service.
+
+| Use case | Expected outcome |
+| --- | --- |
+| Successful multi-command response | The second submission waits for the first to complete. Both complete with distinct request IDs. |
+| Stale approval and concurrent edit | Saving generates a new draft. Stale mutation and execution requests return conflicts. |
+| Invalid command data | An unavailable resource, incompatible action, or invalid zone prevents validation. |
+| Drone lost during execution | New snapshots interrupt execution. The engine request continues to be tracked and the survey remains Held without a request ID. A freshly approved revision can finish. |
+| Missing acknowledgment | One submission and repeated status lookups use the same request ID. A confirmed safe result lets the same approved revision proceed. |
+| Unresolved delivery | Three unsuccessful lookups produce one escalation. The command stays Unknown and queued work stays Held. A late confirmation updates history without resuming the interrupted revision. |
+| Material change during reconciliation | Drone loss interrupts the revision even if FireSim later confirms the original request. |
+| Rejection or execution failure | FireSim's terminal status is recorded and later commands are held. |
+| Snapshot changes after approval | Start refuses the now-invalid approval and makes zero FireSim submissions. |
+
+[Workflow tests](../src/part-c/control.test.mjs) · [Recovery and deadline tests](../src/part-c/recovery.test.mjs) · [Run and demo instructions](../README.md) · [API reference](api/index.html)
+
+The local verification run on Node 22.21.1 passed 72 tests, including 49 baseline
+tests and 23 Part C tests. Production backend modules had 96.54% line coverage
+and 91.25% branch coverage. Test files and the React bundle are outside these figures.
+In the browser, a recoverable lost acknowledgment let revision 1 finish under its
+original approval. Revision 2 escalated after three unsuccessful lookups and held its
+survey. A separate loopback test stopped the Node process while the first command
+was Submitting and reopened the same state directory.
+The recovered plan showed the original command Completed, the survey Held, and a single
+submission event for the original request ID.
+
+## Scope
+
+The mock deployment supports one server process per state directory and restores durable
+checkpoints after process restart. Operator names are recorded as approval labels in the
+local simulation. The local CI workflow prepares coverage and documentation generation
+for GitHub Actions. Hosted CI, the Wiki, Scrum evidence, and the final report submission
+remain separate course deliverables.
+
+## Original story audit
+
+This audit compares the live issue criteria read on December 6, 2026 with
+the tested local copy. GitHub showed #11–#13 closed and #14–#25 open. The
+local implementation builds on Part B commit `6649391`. The hosted main
+branch was at `a90bae3`, which includes the subsequent Part B traceability PR.
+
+| Story | Local implementation and evidence |
+| --- | --- |
+| [#11 FireWatch snapshot contract](https://github.com/AaryakPawar/fire-control/issues/11) | Schema fixtures and runtime validation cover missing and malformed snapshots. |
+| [#12 FireSim request and status contracts](https://github.com/AaryakPawar/fire-control/issues/12) | Request and status schemas, contract fixtures, and identifier correlation tests. |
+| [#13 Mock integrations](https://github.com/AaryakPawar/fire-control/issues/13) | Mock adapters run independently. The existing adapter factory supports injection. The packaged Part C launcher uses local mocks. |
+| [#14 Review incident](https://github.com/AaryakPawar/fire-control/issues/14) | Live incident, timestamps, zones, weather and resources, with a manual refresh control. |
+| [#15 Invalid or unavailable intake](https://github.com/AaryakPawar/fire-control/issues/15) | Distinct invalid-data and deadline messages, last usable snapshot retained, save blocked, refresh retry tested. |
+| [#16 Create plan](https://github.com/AaryakPawar/fire-control/issues/16) | Persistent draft ID and snapshot provenance, multiple editable commands, no dispatch before approval. |
+| [#17 Edit and review](https://github.com/AaryakPawar/fire-control/issues/17) | Revisioned edits and removal, preserved original snapshot linkage, stale edit rejection. |
+| [#18 Validate](https://github.com/AaryakPawar/fire-control/issues/18) | Backend identifies invalid fields by command, checks zones and resources, and preserves the saved draft on edit failure. |
+| [#19 Approve](https://github.com/AaryakPawar/fire-control/issues/19) | Operator name, timestamp and explicit revision approval, with invalid and stale approval tests. The story expressly excludes automatic approval. |
+| [#20 Submit commands](https://github.com/AaryakPawar/fire-control/issues/20) | Approved serial dispatch, persisted request payload, stable request ID, distinct acceptance and completion. |
+| [#21 Acknowledgment and failures](https://github.com/AaryakPawar/fire-control/issues/21) | Deadline, same-ID reconciliation, safe continuation or escalation, and a newly approved retry after explicit rejection. |
+| [#22 Monitor status](https://github.com/AaryakPawar/fire-control/issues/22) | Correlated state, confirmed timestamp and message, stale/regressive state rejection, history retained on reload. |
+| [#23 Audit history](https://github.com/AaryakPawar/fire-control/issues/23) | Persistent event identifiers, source attribution, revision and command IDs, timing and approval history. |
+| [#24 Verify workflow](https://github.com/AaryakPawar/fire-control/issues/24) | 72 local tests and reproducible build/API checks. A hosted run against the final revision remains pending. |
+| [#25 Demonstrate MVP](https://github.com/AaryakPawar/fire-control/issues/25) | Reproducible browser demo and fault scenarios with a local operator manual. Publication to the GitHub Wiki remains pending. |
+
+## Hosted evidence to complete
+
+- Bring the local implementation and the current main branch together, then request the teammate review and record it on the final revision.
+- Record the passing GitHub Actions run and published API and Wiki links. Reconcile issue status with verified acceptance evidence.
+- Verify actual post-Part-B sprint activities and individual contributions with the team. The archived planning assignments and the visible PR review are partial evidence.
+- Update the single course report with those links and submit on Canvas by December 7, 2026, at 11:59 PM EST.

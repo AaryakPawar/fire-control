@@ -4,13 +4,25 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test contracts/firewatch/*.test.mjs contracts/firesim/*.test.mjs src/integrations/*.test.mjs",
+    "test": "node --test contracts/firewatch/*.test.mjs contracts/firesim/*.test.mjs src/integrations/*.test.mjs src/part-c/*.test.mjs",
     "test:contracts": "node --test contracts/firewatch/*.test.mjs",
     "test:contracts:firesim": "node --test contracts/firesim/*.test.mjs",
-    "test:integrations": "node --test src/integrations/*.test.mjs"
+    "test:integrations": "node --test src/integrations/*.test.mjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude='**/*.test.mjs' contracts/firewatch/*.test.mjs contracts/firesim/*.test.mjs src/integrations/*.test.mjs src/part-c/*.test.mjs",
+    "build": "esbuild src/part-c/operator.jsx --bundle --minify --define:process.env.NODE_ENV=\\\"production\\\" --loader:.jpg=dataurl --outfile=public/app.js",
+    "prestart": "npm run build",
+    "start": "node src/part-c/server.mjs",
+    "docs:api": "node src/part-c/generate-api.mjs",
+    "package:local": "npm run build && npm run docs:api && COPYFILE_DISABLE=1 tar -czf firecontrol-local.tgz package.json package-lock.json README.md LICENSE contracts docs public src",
+    "start:server": "node src/part-c/server.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",
-    "ajv-formats": "^3.0.1"
+    "ajv-formats": "^3.0.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
   }
 }
