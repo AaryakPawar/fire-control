@@ -1,5 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { validateIncidentSnapshot } from '../integrations/incident-snapshot-validator.mjs';
+import { assertFireSimRequest, assertFireSimStatus } from '../integrations/firesim-contract-validator.mjs';
 import { DemoFireSim, DemoFireWatch, MODES } from './demo-adapters.mjs';
 import { ACTIONS, PRIORITIES, commandIssue, evaluateSituation } from './situation.mjs';
 
@@ -11,6 +12,13 @@ const STATUS_ORDER = { ACCEPTED: 0, RUNNING: 1, COMPLETED: 2, REJECTED: 2, FAILE
 const OPERATOR_EVENTS = new Set(['REVISION_SAVED', 'VALIDATED', 'VALIDATION_FAILED', 'APPROVED', 'EXECUTION_STARTED', 'MOCK_SITUATION_CHANGED']);
 const SIM_EVENTS = new Set(Object.keys(STATUS_ORDER));
 export const DEFAULT_DEADLINES = Object.freeze({ snapshot: 750, acknowledgment: 2000, status: 1500 });
+
+function payloadDigest(plan) {
+  const payload = [plan.incidentId, plan.revision, plan.commands.map(command => [
+    command.commandId, command.actionType, command.zoneId, command.resourceId, command.priority
+  ])];
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+}
 
 async function withinDeadline(call, milliseconds, message) {
   let timer;
@@ -69,11 +77,12 @@ export class FireControl {
    */
   constructor({
     watch = new DemoFireWatch(), createSim = mode => new DemoFireSim(mode),
-    store, deadlines = DEFAULT_DEADLINES
+    store, deadlines = DEFAULT_DEADLINES, integrationMode = 'mock'
   } = {}) {
     this.watch = watch;
     this.createSim = createSim;
     this.store = store;
+    this.integrationMode = integrationMode;
     this.deadlines = { ...DEFAULT_DEADLINES, ...deadlines };
     this.snapshot = null;
     this.feedError = null;
@@ -81,6 +90,9 @@ export class FireControl {
     this.snapshotTask = null;
     this.coordinationRunning = false;
     const saved = store?.read();
+    if (saved && (saved.integrationMode ?? 'mock') !== integrationMode) {
+      throw new Error('Use a separate checkpoint directory for each integration mode.');
+    }
     if (saved && (typeof saved.planId !== 'string' || !Array.isArray(saved.revisions) ||
         !Array.isArray(saved.audit))) {
       throw new Error('Invalid FireControl checkpoint');
@@ -102,6 +114,7 @@ export class FireControl {
   state() {
     return {
       snapshot: this.snapshot, feedError: this.feedError, storageError: this.storageError,
+      integrationMode: this.integrationMode,
       planId: this.planId, plan: this.plan, revisions: this.revisions.slice(0, -1), audit: this.audit
     };
   }
@@ -127,7 +140,7 @@ export class FireControl {
   persist() {
     try {
       this.store?.write({
-        planId: this.planId, revisions: this.revisions, audit: this.audit,
+        planId: this.planId, revisions: this.revisions, audit: this.audit, integrationMode: this.integrationMode,
         watchState: this.watch.checkpoint?.()
       });
     } catch (error) {
@@ -144,6 +157,7 @@ export class FireControl {
    */
   updateDemoSituation(changes) {
     this.requireStorage();
+    if (this.integrationMode !== 'mock') throw new WorkflowError('Demo controls require mock integration mode.');
     Object.assign(this.watch, changes);
     this.record('MOCK_SITUATION_CHANGED', Object.entries(changes).map(([key, value]) => {
       if (key === 'droneAvailable') return value ? 'Drone restored' : 'Drone taken offline';
@@ -237,7 +251,8 @@ export class FireControl {
       throw new WorkflowError(issues.join('. '), 422);
     }
     this.plan.validation = {
-      snapshotId: this.snapshot.snapshotId, severity: this.snapshot.severity, at: new Date().toISOString()
+      snapshotId: this.snapshot.snapshotId, severity: this.snapshot.severity,
+      payloadDigest: payloadDigest(this.plan), at: new Date().toISOString()
     };
     this.plan.stage = 'VALIDATED';
     this.record('VALIDATED', 'Checked against ' + this.snapshot.snapshotId);
@@ -264,9 +279,14 @@ export class FireControl {
     if (typeof operator !== 'string' || !operator.trim() || operator.length > 80) {
       throw new WorkflowError('Enter an operator name (up to 80 characters).', 422);
     }
+    if (this.plan.validation.payloadDigest !== payloadDigest(this.plan)) {
+      throw new WorkflowError('Plan commands changed after validation. Validate the revision again.');
+    }
     const issue = this.verifySituation();
     if (issue) throw new WorkflowError(issue + '. Revalidate this revision.');
-    this.plan.approval = { revision, operator: operator.trim(), at: new Date().toISOString() };
+    this.plan.approval = {
+      revision, operator: operator.trim(), payloadDigest: this.plan.validation.payloadDigest, at: new Date().toISOString()
+    };
     this.plan.stage = 'APPROVED';
     this.record('APPROVED', 'Approved by ' + this.plan.approval.operator);
   }
@@ -281,8 +301,10 @@ export class FireControl {
   start(revision, mode) {
     this.requireRevision(revision);
     if (this.plan?.stage !== 'APPROVED') throw new WorkflowError('Approve this revision before executing.');
-    if (!MODES.includes(mode)) throw new WorkflowError('Unknown mock FireSim mode.', 422);
-    const issue = this.verifySituation();
+    if (!MODES.includes(mode) || (this.integrationMode !== 'mock' && mode !== 'success')) {
+      throw new WorkflowError('Unsupported FireSim scenario for this integration mode.', 422);
+    }
+    const issue = this.dispatchIssue() ?? this.verifySituation();
     if (issue) {
       this.interrupt(issue);
       throw new WorkflowError(issue + '. Revise, validate and approve a new plan.');
@@ -291,6 +313,14 @@ export class FireControl {
     this.plan.simMode = mode;
     this.plan.stage = 'EXECUTING';
     this.record('EXECUTION_STARTED', 'FireSim mode: ' + mode);
+  }
+
+  dispatchIssue() {
+    const { approval, revision } = this.plan;
+    if (approval?.revision !== revision || approval.payloadDigest !== payloadDigest(this.plan)) {
+      return 'The current command payload does not match its approval. Create and approve a new revision.';
+    }
+    return null;
   }
 
   interrupt(reason, event = 'INTERRUPTED', command) {
@@ -332,9 +362,13 @@ export class FireControl {
       snapshot = validateIncidentSnapshot(await withinDeadline(() => this.watch.nextSnapshot(),
         this.deadlines.snapshot, 'FireWatch snapshot deadline exceeded'));
     } catch (error) {
-      if (this.feedError !== error.message) {
-        this.feedError = error.message;
-        this.record('FEED_LOST', error.message);
+      const detail = error.code === 'INVALID_INCIDENT_SNAPSHOT'
+        ? error.message + '. ' + error.errors.map(issue => (issue.instancePath || 'Snapshot') +
+          ' ' + issue.message).join('. ')
+        : error.message;
+      if (this.feedError !== detail) {
+        this.feedError = detail;
+        this.record('FEED_LOST', detail);
       }
     }
     if (snapshot) {
@@ -349,10 +383,10 @@ export class FireControl {
   }
 
   applyStatus(command, status) {
-    if (!status || status.requestId !== command.requestId || !Object.hasOwn(STATUS_ORDER, status.state) ||
-        typeof status.occurredAt !== 'string' || !Number.isFinite(Date.parse(status.occurredAt))) {
+    if (!status || status.requestId !== command.requestId) {
       throw new Error('FireSim has no correlated status for this request');
     }
+    assertFireSimStatus(status);
     const last = command.confirmedStatus;
     if (last && (Date.parse(status.occurredAt) < Date.parse(last.occurredAt) ||
         STATUS_ORDER[status.state] < STATUS_ORDER[last.state])) {
@@ -404,12 +438,18 @@ export class FireControl {
   }
 
   async submit(command) {
+    const issue = this.dispatchIssue();
+    if (issue) {
+      this.interrupt(issue);
+      return;
+    }
     const request = Object.freeze({
       requestId: randomUUID(), commandId: command.commandId, planId: this.planId,
       planRevision: this.plan.revision, incidentId: this.snapshot.incidentId,
       actionType: command.actionType, resourceId: command.resourceId,
       zoneId: command.zoneId, priority: command.priority
     });
+    assertFireSimRequest(request);
     command.requestId = request.requestId;
     command.request = request;
     command.status = 'SUBMITTING';

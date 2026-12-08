@@ -306,3 +306,41 @@ test('an explicit rejection permits another submission only through a newly appr
   assert.equal(accepted.actor, 'FireSim');
   assert.equal(accepted.commandId, requests[1].commandId);
 });
+
+test('rechecks the exact approved payload immediately before the adapter call', async () => {
+  const { control, tick, requests } = await fixture();
+  execute(control);
+  control.plan.commands[0].priority = 'NORMAL';
+  await tick();
+  assert.equal(requests.length, 0);
+  assert.equal(control.plan.stage, 'INTERRUPTED');
+  assert.match(control.plan.reason, /does not match its approval/);
+  assert.deepEqual(statuses(control), ['HELD', 'HELD']);
+});
+
+test('a payload change after validation requires fresh validation before approval', async () => {
+  const { control } = await fixture();
+  control.save(0, [engine]);
+  control.validate(1);
+  control.plan.commands[0].priority = 'NORMAL';
+  assert.throws(() => control.approve(1, 'Demo operator'), /changed after validation/);
+  control.validate(1);
+  control.approve(1, 'Demo operator');
+  assert.equal(control.plan.approval.payloadDigest, control.plan.validation.payloadDigest);
+});
+
+test('rejects a correlated FireSim acknowledgment that violates the runtime schema', async () => {
+  const control = new FireControl({
+    createSim: () => ({
+      async submitCommand(request) {
+        return { requestId: request.requestId, state: 'ACCEPTED', occurredAt: '2026-12-08' };
+      }
+    })
+  });
+  await control.tick();
+  execute(control);
+  await control.tick();
+  assert.deepEqual(statuses(control), ['UNKNOWN', 'QUEUED']);
+  assert.equal(control.plan.stage, 'RECONCILING');
+  assert.match(control.plan.commands[0].message, /Invalid FireSim command status/);
+});

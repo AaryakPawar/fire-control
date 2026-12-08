@@ -52,7 +52,7 @@ classDiagram
 FireControl owns a single incident and response plan per local process. Each save creates
 a numbered revision. Validation checks resource availability, zone membership, and survey
 capability. Approval records the operator name and revision. Starting requires that
-revision to be approved and still valid against current conditions.
+revision to be approved and still valid against current conditions. Validation and approval bind to a canonical digest of the ordered command fields. FireControl rechecks that digest immediately before each submission.
 
 FireControl polls FireWatch every second, with a separate gate for FireSim operations.
 Each snapshot is evaluated even while a submission or lookup awaits its response. A
@@ -61,7 +61,7 @@ by an active or queued command, or a feed failure can interrupt execution. Inter
 holds queued work and keeps checking in-flight work. Completed work stays in history
 and is excluded from the initial replan draft. The new revision requires its own approval.
 
-FireControl writes the request ID and immutable command payload to its checkpoint
+FireControl validates FireSim requests and responses against the shared schemas. It writes the request ID and immutable command payload to its checkpoint
 before calling FireSim. The mock FireSim stores its own status ledger. An unanswered
 submission reaches the acknowledgment deadline and pauses dispatch in Reconciling.
 Reconciliation polls by request ID. A confirmed outcome resumes the current approved
@@ -101,9 +101,9 @@ with request and response streams. The browser demo separately exercises the rea
 
 [Workflow tests](../src/part-c/control.test.mjs) · [Recovery and deadline tests](../src/part-c/recovery.test.mjs) · [Run and demo instructions](../README.md) · [API reference](api/index.html)
 
-The local verification run on Node 22.21.1 passed 72 tests, including 49 baseline
-tests and 23 Part C tests. Production backend modules had 96.54% line coverage
-and 91.25% branch coverage. Test files and the React bundle are outside these figures.
+The local verification run on Node 22.21.1 passed 76 tests, including 49 baseline
+tests and 27 Part C tests. Production backend modules had 96.72% line coverage
+and 91.58% branch coverage. Test files and the React bundle are outside these figures.
 In the browser, a recoverable lost acknowledgment let revision 1 finish under its
 original approval. Revision 2 escalated after three unsuccessful lookups and held its
 survey. A separate loopback test stopped the Node process while the first command
@@ -141,7 +141,7 @@ branch was at `a90bae3`, which includes the subsequent Part B traceability PR.
 | [#21 Acknowledgment and failures](https://github.com/AaryakPawar/fire-control/issues/21) | Deadline, same-ID reconciliation, safe continuation or escalation, and a newly approved retry after explicit rejection. |
 | [#22 Monitor status](https://github.com/AaryakPawar/fire-control/issues/22) | Correlated state, confirmed timestamp and message, stale/regressive state rejection, history retained on reload. |
 | [#23 Audit history](https://github.com/AaryakPawar/fire-control/issues/23) | Persistent event identifiers, source attribution, revision and command IDs, timing and approval history. |
-| [#24 Verify workflow](https://github.com/AaryakPawar/fire-control/issues/24) | 72 local tests and reproducible build/API checks. A hosted run against the final revision remains pending. |
+| [#24 Verify workflow](https://github.com/AaryakPawar/fire-control/issues/24) | 76 local tests and reproducible build/API checks. A hosted run against the final revision remains pending. |
 | [#25 Demonstrate MVP](https://github.com/AaryakPawar/fire-control/issues/25) | Reproducible browser demo and fault scenarios with a local operator manual. Publication to the GitHub Wiki remains pending. |
 
 ## Hosted evidence to complete
@@ -150,3 +150,17 @@ branch was at `a90bae3`, which includes the subsequent Part B traceability PR.
 - Record the passing GitHub Actions run and published API and Wiki links. Reconcile issue status with verified acceptance evidence.
 - Verify actual post-Part-B sprint activities and individual contributions with the team. The archived planning assignments and the visible PR review are partial evidence.
 - Update the single course report with those links and submit on Canvas by December 7, 2026, at 11:59 PM EST.
+
+## Parent epic acceptance evidence
+
+| Epic | Verification evidence |
+| --- | --- |
+| [#1 Interface contracts and mock services](https://github.com/AaryakPawar/fire-control/issues/1) | The launcher uses the local simulation. The same workflow supports explicitly injected adapters for the normalized ports and rejects a missing adapter pair. FireWatch and FireSim runtime boundaries enforce their schemas. The course demo uses mocks under the professor's integration guidance. No live upstream operation was verified. |
+| [#2 Incident and situation intake](https://github.com/AaryakPawar/fire-control/issues/2) | The incident screen supports continuous observation and manual refresh. Invalid fields and unavailable intake are distinct, and a failed refresh cannot supply the basis for a new draft. |
+| [#3 Response plan builder](https://github.com/AaryakPawar/fire-control/issues/3) | Drafts carry snapshot provenance, ordered commands and a numbered revision. Edits are saved without authorizing dispatch. |
+| [#4 Plan validation and approval](https://github.com/AaryakPawar/fire-control/issues/4) | The backend reports field errors, records explicit approval and binds it to the exact validated command payload. Tests cover stale revisions and changes after validation. |
+| [#5 Command submission](https://github.com/AaryakPawar/fire-control/issues/5) | Tests verify the final payload gate, schema validation, durable send intent, same-ID reconciliation, and escalation or safe continuation. |
+| [#6 Command status and audit history](https://github.com/AaryakPawar/fire-control/issues/6) | Confirmed status includes a timestamp and correlated ID. Invalid or regressive status cannot erase the last confirmed result, and audit history survives restart. |
+| [#7 Quality, deployment and demo readiness](https://github.com/AaryakPawar/fire-control/issues/7) | The package, test suite, CI workflow, demo fixtures and operator manual support an independent demonstration. Wiki publication and review are tracked with the submission evidence. |
+
+Part D is reserved for UI presentation and visual polish. Functional acceptance is reviewed with the Part C implementation.

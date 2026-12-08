@@ -25,7 +25,7 @@ npm start
 ```
 
 Open [the operator console](http://127.0.0.1:4173). `npm start` bundles the React application
-and serves it with the Node HTTP API. The FireWatch and FireSim adapters run locally.
+and serves it with the Node HTTP API. The FireWatch and FireSim adapters run locally. The operator service also accepts explicitly injected adapters that implement the normalized ports. The included launcher defaults to mock mode. Setting `FIRECONTROL_INTEGRATION_MODE=real` without injected adapters fails at startup. Use a separate checkpoint directory for each mode.
 
 The server uses `.firecontrol/` for the FireControl and mock FireSim checkpoints. Restart
 with the same directory to recover the session. For an independent demo, use

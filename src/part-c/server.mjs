@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { FireControl, WorkflowError } from './control.mjs';
 import { Checkpoint } from './checkpoint.mjs';
-import { DemoFireSim } from './demo-adapters.mjs';
+import { DemoFireSim, INCIDENT_ID } from './demo-adapters.mjs';
+import { createIntegrationAdapters } from '../integrations/adapter-factory.mjs';
 
 const publicFiles = {
   '/': ['index.html', 'text/html'],
@@ -93,13 +94,36 @@ export function createOperatorServer(control) {
   });
 }
 
+/**
+ * @api createOperatorControl
+ * Configure the operator workflow with local simulation adapters or an explicitly supplied normalized integration pair.
+ * @param {object} options - Adapter mode, checkpoint directory, incident ID and optional injected adapters.
+ * @returns {FireControl} Configured operator workflow.
+ */
+export function createOperatorControl({
+  mode = 'mock', stateDirectory = '.firecontrol', incidentId = INCIDENT_ID,
+  realFireWatchAdapter, realFireSimAdapter
+} = {}) {
+  const store = new Checkpoint(join(stateDirectory, 'control.json'));
+  if (mode === 'mock') {
+    const simulator = new Checkpoint(join(stateDirectory, 'firesim.json'));
+    return new FireControl({ store, createSim: scenario => new DemoFireSim(scenario, Date.now, 3500, simulator) });
+  }
+  const { fireWatch, fireSim } = createIntegrationAdapters({ mode, realFireWatchAdapter, realFireSimAdapter });
+  return new FireControl({
+    store, integrationMode: mode,
+    watch: { nextSnapshot: () => fireWatch.getIncidentSnapshot(incidentId) },
+    createSim: () => ({
+      submitCommand: request => fireSim.submitCommand(request),
+      poll: requestId => fireSim.getCommandStatus(requestId)
+    })
+  });
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const stateDirectory = resolve(process.env.FIRECONTROL_STATE_DIR ?? '.firecontrol');
-  const control = new FireControl({
-    store: new Checkpoint(join(stateDirectory, 'control.json')),
-    createSim: mode => new DemoFireSim(mode, Date.now, 3500,
-      new Checkpoint(join(stateDirectory, 'firesim.json')))
-  });
+  const mode = process.env.FIRECONTROL_INTEGRATION_MODE ?? 'mock';
+  const control = createOperatorControl({ mode, stateDirectory });
   await control.tick();
   const server = createOperatorServer(control);
   const timer = setInterval(() => control.tick().catch(console.error), 1000);

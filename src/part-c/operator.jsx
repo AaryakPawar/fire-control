@@ -208,21 +208,22 @@ function App() {
   const tracking = plan?.commands.some(row => inFlight.has(row.status));
   const watchError = connectionError || state?.feedError;
   const controlsDisabled = busy || Boolean(state?.storageError);
+  const isDemo = state?.integrationMode !== 'real';
   const drone = snapshot?.resources?.find(resource => resource.resourceId === 'DRONE-01');
   const edit = () => {
     const retain = plan?.commands.filter(row => plan.stage !== 'COMPLETED' && row.status !== 'COMPLETED');
     setError('');
-    setEditor({ revision, rows: retain?.length ? retain : [
+    setEditor({ revision, rows: retain?.length ? retain : isDemo ? [
       { actionType: 'DEPLOY_RESOURCE', resourceId: 'RES-001', zoneId: 'ZONE-001', priority: 'HIGH' },
       ...(drone?.available ? [{ actionType: 'SURVEY_ZONE', resourceId: 'DRONE-01', zoneId: 'ZONE-002', priority: 'NORMAL' }] : [])
-    ] });
+    ] : [] });
   };
 
   return <>
     <header className="topbar">
       <div className="topbar-inner">
         <div className="brand"><span className="mark" aria-hidden="true"><i/></span>FireControl</div>
-        <span className="environment">Local simulation</span>
+        <span className="environment">{isDemo ? 'Local simulation' : 'Configured integrations'}</span>
       </div>
     </header>
     <main>
@@ -291,7 +292,7 @@ function App() {
         </section>
         <aside className="incident-sidebar" aria-label="Incident and demo controls">
           <Incident snapshot={snapshot} disabled={controlsDisabled} refresh={() => act('incident/refresh', {})}/>
-          <section className="panel demo-panel">
+          {isDemo && <section className="panel demo-panel">
             <h2>Demo controls</h2>
             <label>FireSim scenario<select value={mode} onChange={event => setMode(event.target.value)}>
               {Object.entries(modes).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
@@ -304,7 +305,7 @@ function App() {
                 {snapshot.severity === 'EXTREME' ? 'Restore severity' : 'Raise severity'}
               </button>
             </div>
-          </section>
+          </section>}
         </aside>
         <History revisions={state.revisions} audit={state.audit}/>
       </div>}

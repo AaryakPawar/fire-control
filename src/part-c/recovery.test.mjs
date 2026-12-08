@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { createOperatorControl } from './server.mjs';
 import { Checkpoint } from './checkpoint.mjs';
 import { FireControl } from './control.mjs';
 import { DemoFireSim, DemoFireWatch } from './demo-adapters.mjs';
@@ -206,4 +207,32 @@ test('an unreadable checkpoint fails startup instead of starting a fresh inciden
   const { store } = await checkpoints(context);
   await writeFile(store.path, '{');
   assert.throws(() => new FireControl({ store }), /Cannot read checkpoint/);
+});
+
+
+test('configured mode requires both adapters and dispatches through the provided ports', async context => {
+  const { store } = await checkpoints(context);
+  const directory = dirname(store.path);
+  assert.throws(() => createOperatorControl({ mode: 'real', stateDirectory: directory }), /FireWatch adapter/);
+  const watch = new DemoFireWatch();
+  const simulator = new DemoFireSim('success', Date.now, 0);
+  const calls = [];
+  const control = createOperatorControl({
+    mode: 'real', stateDirectory: directory,
+    realFireWatchAdapter: { getIncidentSnapshot: async id => {
+      calls.push(id);
+      return watch.nextSnapshot();
+    } },
+    realFireSimAdapter: {
+      submitCommand: request => simulator.submitCommand(request),
+      getCommandStatus: requestId => simulator.poll(requestId)
+    }
+  });
+  await start(control);
+  await control.tick();
+  assert.equal(control.state().integrationMode, 'real');
+  assert.equal(calls[0], 'INC-DEMO-001');
+  assert.equal(control.plan.commands[0].status, 'ACCEPTED');
+  assert.throws(() => control.updateDemoSituation({ elevated: true }), /require mock/);
+  assert.throws(() => createOperatorControl({ stateDirectory: directory }), /separate checkpoint/);
 });
