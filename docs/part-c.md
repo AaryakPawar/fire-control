@@ -111,13 +111,18 @@ was Submitting and reopened the same state directory.
 The recovered plan showed the original command Completed, the survey Held, and a single
 submission event for the original request ID.
 
+The packaged app also passed the two scenarios raised in peer review: drone loss
+held the survey while the engine retained its in-flight status, and a replacement
+plan completed after fresh approval. A lost FireSim acknowledgment was reconciled
+using the original request ID, with one submission. When delivery stayed unknown,
+FireControl escalated and held the queued work.
+
 ## Scope
 
 The mock deployment supports one server process per state directory and restores durable
 checkpoints after process restart. Operator names are recorded as approval labels in the
-local simulation. The local CI workflow prepares coverage and documentation generation
-for GitHub Actions. Hosted CI, the Wiki, Scrum evidence, and the final report submission
-remain separate course deliverables.
+local simulation. GitHub Actions builds and packages the simulation, runs tests
+with coverage, and checks that the API reference regenerates reproducibly.
 
 ## Original story audit
 
@@ -141,15 +146,14 @@ branch was at `a90bae3`, which includes the subsequent Part B traceability PR.
 | [#21 Acknowledgment and failures](https://github.com/AaryakPawar/fire-control/issues/21) | Deadline, same-ID reconciliation, safe continuation or escalation, and a newly approved retry after explicit rejection. |
 | [#22 Monitor status](https://github.com/AaryakPawar/fire-control/issues/22) | Correlated state, confirmed timestamp and message, stale/regressive state rejection, history retained on reload. |
 | [#23 Audit history](https://github.com/AaryakPawar/fire-control/issues/23) | Persistent event identifiers, source attribution, revision and command IDs, timing and approval history. |
-| [#24 Verify workflow](https://github.com/AaryakPawar/fire-control/issues/24) | 76 local tests and reproducible build/API checks. A hosted run against the final revision remains pending. |
-| [#25 Demonstrate MVP](https://github.com/AaryakPawar/fire-control/issues/25) | Reproducible browser demo and fault scenarios with a local operator manual. Publication to the GitHub Wiki remains pending. |
+| [#24 Verify workflow](https://github.com/AaryakPawar/fire-control/issues/24) | 76 tests passed. The [merged implementation’s CI run](https://github.com/AaryakPawar/fire-control/actions/runs/48223826427) passed packaging, tests with coverage, and the generated API check. |
+| [#25 Demonstrate MVP](https://github.com/AaryakPawar/fire-control/issues/25) | Reproducible browser demo and fault scenarios. The [operator manual](user-manual.md) includes setup, recovery steps, and screenshots. |
 
-## Hosted evidence to complete
+## Hosted submission evidence
 
-- Bring the local implementation and the current main branch together, then request the teammate review and record it on the final revision.
-- Record the passing GitHub Actions run and published API and Wiki links. Reconcile issue status with verified acceptance evidence.
-- Verify actual post-Part-B sprint activities and individual contributions with the team. The archived planning assignments and the visible PR review are partial evidence.
-- Update the single course report with those links and submit on Canvas by December 7, 2026, at 11:59 PM EST.
+- Jamal Akinlabi submitted a Comment review on `d2235a5`, then merged [PR #33](https://github.com/AaryakPawar/fire-control/pull/33) into `main` as [`d100765`](https://github.com/AaryakPawar/fire-control/commit/d1007658751b7c2b503fac1874f4072e08865f5e). [Peer review](https://github.com/AaryakPawar/fire-control/pull/33#pullrequestreview-6253809569)
+- The [Part C build and tests](https://github.com/AaryakPawar/fire-control/actions/runs/48223826427) passed on `d100765` and produced the downloadable `firecontrol-local` package. The PR revision also passed the [FireWatch](https://github.com/AaryakPawar/fire-control/actions/runs/48182588347) and [FireSim](https://github.com/AaryakPawar/fire-control/actions/runs/48182588257) contract checks. [Generated API reference](api/index.html)
+- The [Scrumboard](https://github.com/users/AaryakPawar/projects/1/views/1) recorded epics #1–7 and stories #14–25 as In Review. The [sprint milestones](https://github.com/AaryakPawar/fire-control/milestones) show issue assignments. The two [Part C implementation commits](https://github.com/AaryakPawar/fire-control/pull/33/commits) were recorded in December. Confirm individual contributions and delivery timing with the team when completing the course report.
 
 ## Parent epic acceptance evidence
 
@@ -161,6 +165,6 @@ branch was at `a90bae3`, which includes the subsequent Part B traceability PR.
 | [#4 Plan validation and approval](https://github.com/AaryakPawar/fire-control/issues/4) | The backend reports field errors, records explicit approval and binds it to the exact validated command payload. Tests cover stale revisions and changes after validation. |
 | [#5 Command submission](https://github.com/AaryakPawar/fire-control/issues/5) | Tests verify the final payload gate, schema validation, durable send intent, same-ID reconciliation, and escalation or safe continuation. |
 | [#6 Command status and audit history](https://github.com/AaryakPawar/fire-control/issues/6) | Confirmed status includes a timestamp and correlated ID. Invalid or regressive status cannot erase the last confirmed result, and audit history survives restart. |
-| [#7 Quality, deployment and demo readiness](https://github.com/AaryakPawar/fire-control/issues/7) | The package, test suite, CI workflow, demo fixtures and operator manual support an independent demonstration. Wiki publication and review are tracked with the submission evidence. |
+| [#7 Quality, deployment and demo readiness](https://github.com/AaryakPawar/fire-control/issues/7) | The CI package, test suite, demo fixtures, generated API reference, and operator manual support an independent demonstration. |
 
 Part D is reserved for UI presentation and visual polish. Functional acceptance is reviewed with the Part C implementation.

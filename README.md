@@ -76,8 +76,10 @@ npm run docs:api
 npm run package:local
 ```
 
-The existing [CI workflow](.github/workflows/mock-integrations.yml) now includes the Part C
-build, tests, coverage, and generated API reference check in the local copy.
+The [CI workflow](.github/workflows/mock-integrations.yml) builds and packages Part C,
+runs tests with coverage, and checks the generated API reference. The
+[passing run for the Part C merge](https://github.com/AaryakPawar/fire-control/actions/runs/48223826427)
+includes the downloadable demo package.
 
 The package command writes `firecontrol-local.tgz` with the built console,
 source, lockfile, contracts, and documentation. It excludes installed dependencies
