@@ -15,9 +15,80 @@ https://github.com/AaryakPawar/fire-control
 
 ---
 
-## Reproducible verification
+## Run Part C locally
 
-Use Node.js 22, matching CI. From a fresh checkout of this revision:
+Use Node.js 22 and npm. The console and API run together on loopback.
+
+```sh
+npm ci
+npm start
+```
+
+Open [the operator console](http://127.0.0.1:4173). `npm start` bundles the React application
+and serves it with the Node HTTP API. The FireWatch and FireSim adapters run locally. The operator service also accepts explicitly injected adapters that implement the normalized ports. The included launcher defaults to mock mode. Setting `FIRECONTROL_INTEGRATION_MODE=real` without injected adapters fails at startup. Use a separate checkpoint directory for each mode.
+
+The server uses `.firecontrol/` for the FireControl and mock FireSim checkpoints. Restart
+with the same directory to recover the session. For an independent demo, use
+`FIRECONTROL_STATE_DIR=.firecontrol/demo-2 PORT=4174 npm start` and open
+[port 4174](http://127.0.0.1:4174). Choose a previously unused directory for each fresh
+session and run one server per state directory.
+
+### Demo the workflow
+
+1. Review the FireWatch snapshot, severity, weather, zones, and resource availability. The
+   backend gets a new snapshot every second. The browser refreshes its view on its own.
+2. Select **Create plan**. The default draft has an engine deployment to Zone 01 followed
+   by a drone survey of Zone 02. Add, edit, or remove command rows before saving.
+3. Select **Save draft**, then **Validate**. Enter an operator name and approve the numbered
+   revision. Select **Execute revision**. Each command progresses through Accepted, Running,
+   and Completed before the coordinator submits the next command.
+4. For the interruption demo, start with the drone available. After the engine command shows
+   Accepted or Running, select **Take drone offline** while the survey is still Queued.
+   Confirm the plan is Interrupted, the survey is Held, and the engine request retains its
+   own status and request ID.
+5. After the engine completes, select **Create revised plan**. Change the held survey to
+   **Deploy resource**, choose **Engine 01**, and keep **Zone 02**. Save, validate, approve,
+   and execute the new revision. Expand the prior revision in **History & audit** to review
+   the held survey and compare the two approvals.
+6. For acknowledgment recovery, select **Lost acknowledgment · recoverable** before
+   executing. The mock receives the request and leaves the acknowledgment unanswered.
+   After the two-second acknowledgment deadline, the plan enters **Reconciling**.
+   FireControl checks the original request ID, verifies the situation, and continues
+   the same approved revision when it confirms a safe status. Expand **Request ID**
+   and check the audit for a single submission per command and an **Execution resumed**
+   event. **Delivery unknown · no status** escalates after three unsuccessful status
+   checks and holds the remaining commands.
+7. To demonstrate restart recovery, stop the server after the first command shows
+   **Submitting**, **Unknown**, or **Accepted**. Start it again with the same state
+   directory and reload the console. Check that the request ID and approval survived
+   and that the remaining commands are **Held**. Once FireSim confirms a terminal
+   status, you can revise, validate and approve the remaining work.
+
+[Operator manual](docs/user-manual.md) · [Design, story audit and test evidence](docs/part-c.md) · [Generated HTTP API](docs/api/index.html)
+
+## Part C build and checks
+
+```sh
+npm run build
+npm test
+npm run test:coverage
+npm run docs:api
+npm run package:local
+```
+
+The existing [CI workflow](.github/workflows/mock-integrations.yml) now includes the Part C
+build, tests, coverage, and generated API reference check in the local copy.
+
+The package command writes `firecontrol-local.tgz` with the built console,
+source, lockfile, contracts, and documentation. It excludes installed dependencies
+and runtime checkpoint data. To run the packaged demo on macOS or Linux, extract
+it into an empty directory, then run `npm ci --omit=dev` and `npm run start:server`.
+Open the default loopback URL or set `PORT` before starting. The CI workflow keeps
+the package as a downloadable artifact after the tests and documentation check pass.
+
+## Part B baseline verification
+
+Use Node.js 22, matching CI. These commands were used for the historical baseline:
 
 ```sh
 npm ci

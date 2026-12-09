@@ -1,5 +1,5 @@
 
-name: Mock Integration Tests
+name: FireControl Build and Tests
 
 on:
   pull_request:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   integration-tests:
-    name: FireWatch and FireSim Tests
+    name: Build and verify FireControl
     runs-on: ubuntu-latest
 
     steps:
@@ -26,5 +26,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run all contract and integration tests
-        run: npm test
+      - name: Build and package FireControl
+        run: npm run package:local
+
+      - name: Run contract and workflow tests with coverage
+        run: npm run test:coverage
+
+      - name: Verify generated API documentation
+        run: |
+          npm run docs:api
+          git diff --exit-code -- docs/api
+
+      - name: Upload the verified demo package
+        uses: actions/upload-artifact@v4
+        with:
+          name: firecontrol-local
+          path: firecontrol-local.tgz
+          if-no-files-found: error
