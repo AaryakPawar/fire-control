@@ -76,7 +76,8 @@ function CommandList({ commands }) {
       <div className="command-body">
         <strong>{label(command.actionType)}</strong>
         <span>{label(command.resourceId)} · {label(command.zoneId)} · {readable(command.priority)} priority</span>
-        {(command.lastLookupError || command.message) && <small>{command.lastLookupError || command.message}</small>}
+        {command.message && <small>{command.message}</small>}
+        {command.lastLookupError && command.lastLookupError !== command.message && <small>{command.lastLookupError}</small>}
         {command.confirmedStatus && <small>FireSim {readable(command.confirmedStatus.state)} at{' '}
           <time dateTime={command.confirmedStatus.occurredAt}>{time(command.confirmedStatus.occurredAt)}</time>
         </small>}
@@ -208,6 +209,8 @@ function App() {
   const tracking = plan?.commands.some(row => inFlight.has(row.status));
   const watchError = connectionError || state?.feedError;
   const controlsDisabled = busy || Boolean(state?.storageError);
+  const planningDisabled = controlsDisabled || !snapshot || Boolean(watchError);
+  const showWorkspace = snapshot || plan || state?.audit.length;
   const isDemo = state?.integrationMode !== 'real';
   const drone = snapshot?.resources?.find(resource => resource.resourceId === 'DRONE-01');
   const edit = () => {
@@ -242,7 +245,7 @@ function App() {
         <p role="status">Waiting for the FireWatch incident…</p>
         <button disabled={controlsDisabled} onClick={() => act('incident/refresh', {})}>Refresh snapshot</button>
       </div>}
-      {snapshot && <div className="workspace">
+      {Boolean(showWorkspace) && <div className="workspace">
         <section className="panel plan-panel">
           <div className="section-title">
             <div className="plan-title">
@@ -271,26 +274,26 @@ function App() {
             <p className="metadata">Create a plan to queue commands for this incident.</p>
           </div>}
           {!editor && <div className={'actions plan-actions' + (!plan ? ' empty-actions' : '')}>
-            {!['EXECUTING', 'RECONCILING'].includes(plan?.stage) && <button disabled={controlsDisabled || tracking} onClick={edit}
+            {!['EXECUTING', 'RECONCILING'].includes(plan?.stage) && <button disabled={planningDisabled || tracking} onClick={edit}
               className={!plan || ['INTERRUPTED', 'COMPLETED'].includes(plan.stage) ? 'primary' : ''}>
               {!plan ? 'Create plan' : ['INTERRUPTED', 'COMPLETED'].includes(plan.stage) ? 'Create revised plan' : 'Edit commands'}
             </button>}
             {['DRAFT', 'VALIDATED'].includes(plan?.stage) &&
-              <button className={plan.stage === 'DRAFT' ? 'primary' : ''} disabled={controlsDisabled}
+              <button className={plan.stage === 'DRAFT' ? 'primary' : ''} disabled={planningDisabled}
                 onClick={() => act('plan/validate', { revision })}>Validate</button>}
             {plan?.stage === 'VALIDATED' && <form className="approval" onSubmit={event => {
               event.preventDefault(); act('plan/approve', { revision, operator });
             }}><label>Operator<input required maxLength={80} value={operator} onChange={event => setOperator(event.target.value)} /></label>
-              <button className="primary" disabled={controlsDisabled}>Approve revision {revision}</button>
+              <button className="primary" disabled={planningDisabled}>Approve revision {revision}</button>
             </form>}
-            {plan?.stage === 'APPROVED' && <button className="primary" disabled={controlsDisabled} onClick={() =>
+            {plan?.stage === 'APPROVED' && <button className="primary" disabled={planningDisabled} onClick={() =>
               act('plan/start', { revision, mode })}>Execute revision {revision}</button>}
           </div>}
-          {editor && <CommandEditor editor={editor} setEditor={setEditor} snapshot={snapshot} busy={controlsDisabled} save={async () => {
+          {editor && snapshot && <CommandEditor editor={editor} setEditor={setEditor} snapshot={snapshot} busy={planningDisabled} save={async () => {
             if (await act('plan/save', { revision: editor.revision, commands: editor.rows })) setEditor(null);
           }}/>}
         </section>
-        <aside className="incident-sidebar" aria-label="Incident and demo controls">
+        {snapshot && <aside className="incident-sidebar" aria-label="Incident and demo controls">
           <Incident snapshot={snapshot} disabled={controlsDisabled} refresh={() => act('incident/refresh', {})}/>
           {isDemo && <section className="panel demo-panel">
             <h2>Demo controls</h2>
@@ -306,7 +309,7 @@ function App() {
               </button>
             </div>
           </section>}
-        </aside>
+        </aside>}
         <History revisions={state.revisions} audit={state.audit}/>
       </div>}
     </main>

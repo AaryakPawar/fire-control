@@ -81,6 +81,9 @@ runs tests with coverage, and checks the generated API reference. The
 [passing run for the Part C merge](https://github.com/AaryakPawar/fire-control/actions/runs/48223826427)
 includes the downloadable demo package.
 
+The [Scrumboard](https://github.com/users/AaryakPawar/projects/1/views/1) tracks
+current Part C status. Parent epics show progress from their GitHub sub-issues.
+
 The package command writes `firecontrol-local.tgz` with the built console,
 source, lockfile, contracts, and documentation. It excludes installed dependencies
 and runtime checkpoint data. To run the packaged demo on macOS or Linux, extract
@@ -400,8 +403,8 @@ Both team members will contribute to:
 
 ## Project Status — Part B baseline
 
-**Current phase:** Part B analysis, architecture, design and documented
-contract/mock implementation progress. Status snapshot: October 30, 2026.
+**Historical snapshot, October 30, 2026.** Part B analysis, architecture,
+design and documented contract/mock implementation progress.
 These are source and process observations, not overall product completion.
 
 ### Implemented integration foundation
@@ -438,9 +441,9 @@ overlap. PR and main check results remain separately visible on GitHub.
 | [#12 — FireSim contracts](https://github.com/AaryakPawar/fire-control/issues/12) | Closed / Done | Acceptance recorded against its six contract-story criteria: request/status definitions, required fields/enums/correlation, identifiable validation errors, valid/invalid fixtures and standalone testing. |
 | [#13 — Mock integrations](https://github.com/AaryakPawar/fire-control/issues/13) | Closed / Done | Completed mock foundation via merged #28; interface-neutral demo progression remains follow-up work. |
 
-The current inventory is **7 open epics and 15 stories: 13 open, 2 closed**.
-The [Scrum board](https://github.com/users/AaryakPawar/projects/1) contains all
-22 epic/story issues: **19 Backlog, 0 Ready, 0 In Progress, 1 In Review, 2 Done**.
+The October 30 inventory was **7 open epics and 15 stories: 13 open, 2 closed**.
+The Scrumboard at that point showed **19 Backlog, 0 Ready, 0 In Progress,
+1 In Review, 2 Done** across 22 epic and story issues.
 Future sprint selection does not move a story out of Backlog or imply completion.
 Missing peer review on PR #27 remains a process limitation; external FireSim
 compatibility and actual submission/status services are outside #12's contract
